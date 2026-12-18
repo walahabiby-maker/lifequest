@@ -78,6 +78,7 @@
       <button class="tab-btn" data-tab="experiences">Experiences</button>
       <button class="tab-btn" data-tab="countries">Countries</button>
       <button class="tab-btn" data-tab="waters">Waters</button>
+      <button class="tab-btn" data-tab="wonders">Wonders</button>
       <button class="tab-btn" data-tab="worldmap">World Map</button>
       <button class="tab-btn" data-tab="achievements">Achievements</button>
       <button class="tab-btn" data-tab="groups">Groups</button>
@@ -116,7 +117,7 @@
         </div>
         <div class="stat-card">
           <span class="stat-label">Experiences Completed</span>
-          <span class="stat-value" id="stat-completed">0<span class="stat-of" id="stat-completed-of">/318</span></span>
+          <span class="stat-value" id="stat-completed">0<span class="stat-of" id="stat-completed-of">/355</span></span>
           <span class="stat-sub" id="stat-completion-rate">0% complete</span>
         </div>
         <div class="stat-card">
@@ -214,6 +215,26 @@
         </select>
       </div>
       <div class="list-wrap" id="waters-list"></div>
+    </section>
+
+    <!-- WONDERS -->
+    <section class="tab-panel" id="tab-wonders">
+      <div class="panel-title">
+        <h2>World Wonders</h2>
+        <p class="sub" id="wonders-count-sub">Mark the wonders you've seen in person</p>
+      </div>
+      <div id="wonders-progress" style="margin-bottom:12px;"></div>
+      <div class="filters">
+        <select id="wonder-filter-list">
+          <option value="">All Lists</option>
+        </select>
+        <select id="wonder-filter-status">
+          <option value="">All</option>
+          <option value="visited">Visited</option>
+          <option value="not-visited">Not Visited</option>
+        </select>
+      </div>
+      <div class="list-wrap" id="wonders-list"></div>
     </section>
 
     <!-- WORLD MAP -->

@@ -12,7 +12,7 @@ let myReferredBy = null;
 
 // ---------- STATE ----------
 const STORAGE_KEY = 'lifequest_state_v1';
-const EMPTY_STATE = () => ({ experiences: {}, countries: {}, waters: {}, profile: {}, journal: [], timeline: [] });
+const EMPTY_STATE = () => ({ experiences: {}, countries: {}, waters: {}, wonders: {}, profile: {}, journal: [], timeline: [] });
 
 function loadLocalState() {
   const raw = localStorage.getItem(STORAGE_KEY);
@@ -64,6 +64,14 @@ function isWaterVisitedFor(st, waterName) {
 function isWaterVisited(waterName) { return isWaterVisitedFor(state, waterName); }
 function visitedWaterCountFor(st, type) {
   return LQ_DATA.waters.filter(w => (!type || w.type === type) && isWaterVisitedFor(st, w.name)).length;
+}
+
+function isWonderVisitedFor(st, name) {
+  return !!(st.wonders && st.wonders[name] && st.wonders[name].visited);
+}
+function isWonderVisited(name) { return isWonderVisitedFor(state, name); }
+function visitedWonderCountFor(st, listName) {
+  return (LQ_DATA.wonders || []).filter(w => (!listName || w.lists.includes(listName)) && isWonderVisitedFor(st, w.name)).length;
 }
 
 function totalXPFor(st) {
@@ -160,6 +168,8 @@ function achievementProgress(a) {
       return myReferralCount;
     case 'waterCount':
       return visitedWaterCountFor(state, a.waterType);
+    case 'wonderCount':
+      return visitedWonderCountFor(state, a.wonderList);
     case 'idListCount':
       return completedExps.filter(e => a.ids.includes(e.id)).length;
     default:
@@ -422,6 +432,50 @@ function renderWaters() {
     filtered.map(waterCardHTML).join('') || '<p class="sub">No bodies of water match that filter.</p>';
 }
 
+// ---------- RENDER: WONDERS ----------
+function wonderCardHTML(w) {
+  const visited = isWonderVisited(w.name);
+  const tags = w.lists.map(l => `<span class="tag tag-cat">${l}</span>`).join('');
+  return `
+  <div class="list-item ${visited ? 'completed' : ''}" data-name="${w.name}">
+    <input type="checkbox" class="wonder-check" data-name="${w.name}" ${visited ? 'checked' : ''}>
+    <div>
+      <div class="item-name">${w.name}</div>
+      <div class="item-tags">${tags}</div>
+      <div class="sub" style="margin-top:4px;">${w.country}${w.note ? ' — ' + w.note : ''}</div>
+    </div>
+    <div></div>
+  </div>`;
+}
+function renderWonders() {
+  const wonders = LQ_DATA.wonders || [];
+  const lists = (LQ_DATA.meta && LQ_DATA.meta.wonderLists) || [];
+  document.getElementById('wonders-count-sub').textContent =
+    `${wonders.length} wonders across ${lists.length} famous lists — mark the ones you've seen in person`;
+
+  const sel = document.getElementById('wonder-filter-list');
+  if (sel.options.length <= 1) {
+    lists.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = l; sel.appendChild(o); });
+  }
+  document.getElementById('wonders-progress').innerHTML = lists.map(l => {
+    const total = wonders.filter(w => w.lists.includes(l)).length;
+    const done = visitedWonderCountFor(state, l);
+    return `<span class="tag ${done === total ? 'tag-cat' : ''}" style="margin:0 6px 6px 0;">${l}: ${done}/${total}</span>`;
+  }).join('');
+
+  const list = sel.value;
+  const status = document.getElementById('wonder-filter-status').value;
+  const filtered = wonders.filter(w => {
+    if (list && !w.lists.includes(list)) return false;
+    const v = isWonderVisited(w.name);
+    if (status === 'visited' && !v) return false;
+    if (status === 'not-visited' && v) return false;
+    return true;
+  });
+  document.getElementById('wonders-list').innerHTML =
+    filtered.map(wonderCardHTML).join('') || '<p class="sub">No wonders match those filters.</p>';
+}
+
 // ---------- RENDER: ACHIEVEMENTS ----------
 function badgeHTML(a) {
   return `
@@ -531,6 +585,7 @@ function renderAll() {
   safeRender(renderExperiences);
   safeRender(renderCountries);
   safeRender(renderWaters);
+  safeRender(renderWonders);
   safeRender(renderWorldMap);
   safeRender(renderAchievements);
   safeRender(renderTracks);
@@ -618,11 +673,26 @@ document.getElementById('waters-list').addEventListener('change', (ev) => {
   checkForNewUnlocks();
 });
 
+document.getElementById('wonders-list').addEventListener('change', (ev) => {
+  if (!ev.target.classList.contains('wonder-check')) return;
+  const name = ev.target.dataset.name;
+  if (!state.wonders) state.wonders = {};
+  if (!state.wonders[name]) state.wonders[name] = {};
+  state.wonders[name].visited = ev.target.checked;
+  if (ev.target.checked && !state.wonders[name].dateVisited) {
+    state.wonders[name].dateVisited = new Date().toISOString().slice(0, 10);
+  }
+  saveState();
+  renderAll();
+  checkForNewUnlocks();
+});
+
 ['exp-search', 'exp-filter-category', 'exp-filter-difficulty', 'exp-filter-status', 'exp-filter-season']
   .forEach(id => document.getElementById(id).addEventListener('input', renderExperiences));
 ['country-search', 'country-filter-continent', 'country-filter-status']
   .forEach(id => document.getElementById(id).addEventListener('input', renderCountries));
 document.getElementById('water-filter-type').addEventListener('input', renderWaters);
+['wonder-filter-list', 'wonder-filter-status'].forEach(id => document.getElementById(id).addEventListener('input', renderWonders));
 
 document.getElementById('journal-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -1073,11 +1143,28 @@ async function renderWorldMap() {
         g.append('title').text(`${w.name}${visited ? ' — visited' : ''}`);
       });
 
+    // World wonder markers (diamonds)
+    const wonderGroup = svg.append('g');
+    wonderGroup.selectAll('path.wonder-marker')
+      .data(LQ_DATA.wonders || [])
+      .join('path')
+      .attr('class', 'wonder-marker')
+      .attr('d', d3.symbol().type(d3.symbolDiamond).size(70))
+      .attr('transform', w => {
+        const p = projection([w.lon, w.lat]);
+        return p ? `translate(${p[0]},${p[1]})` : 'translate(-9999,-9999)';
+      })
+      .attr('fill', w => isWonderVisited(w.name) ? '#D9715B' : 'rgba(237,230,214,0.2)')
+      .attr('stroke', w => isWonderVisited(w.name) ? '#EDE6D6' : 'rgba(237,230,214,0.5)')
+      .attr('stroke-width', 1)
+      .append('title').text(w => `${w.name}${isWonderVisited(w.name) ? ' — visited' : ''}`);
+
     container.insertAdjacentHTML('beforeend', `
       <div class="map-legend">
         <span><span class="swatch" style="background:#C79B3B"></span>Country visited</span>
         <span><span class="swatch" style="background:rgba(237,230,214,0.12)"></span>Country not yet</span>
         <span><span class="swatch" style="background:#3E7C74;border-radius:50%;"></span>Ocean/Sea visited (dot — hover for name)</span>
+        <span><span class="swatch" style="background:#D9715B;transform:rotate(45deg);"></span>World wonder visited (diamond)</span>
       </div>
       <p class="sub" style="margin-top:8px;">A few very small nations (e.g. Vatican City, Monaco) are too small to render at this map scale — they still count correctly in your Countries list and stats.</p>
     `);
